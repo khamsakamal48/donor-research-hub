@@ -18,7 +18,7 @@ COPY processes/ /srv/processes/
 COPY feeds/ /srv/feeds/
 COPY hub-api/ /srv/hub-api/
 # The research process is a separate package: to swap it, copy and install another one here and set
-# HUB_PROCESSES / HUB_PROCESS (see docs/research-process.md). hub-api is editable so migrations/ stay beside hub/.
+# HUB_PROCESSES / HUB_PROCESS. hub-api is editable so migrations/ stay beside hub/.
 RUN pip install /srv/process-sdk /srv/engine /srv/processes/hni-networth /srv/feeds && pip install -e /srv/hub-api
 COPY --from=web /web/dist /srv/web
 ENV HUB_STATIC_DIR=/srv/web

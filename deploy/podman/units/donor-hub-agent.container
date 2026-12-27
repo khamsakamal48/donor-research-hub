@@ -1,7 +1,7 @@
 # Claude and the research browsers. It opens untrusted web pages, so its settings file holds no database password.
 #
 # The limits below are for a server with 3.7 GB of memory. Do not raise them here, where an update would undo it:
-# docs/server-podman.md, "After more memory is added".
+# README.md, "After more memory is added".
 [Unit]
 Description=Donor Research hub: Claude and the browsers
 StartLimitIntervalSec=0

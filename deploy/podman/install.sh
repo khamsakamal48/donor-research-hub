@@ -80,7 +80,7 @@ except Exception as e:
     sys.exit("The hub cannot open its database: " + str(e).strip().splitlines()[0])
 if v < 14: sys.exit(f"Postgres is version {v}; the hub needs 14 or newer")
 if not may: sys.exit("hub_app may not create tables in this database: is it the owner? (init.sql)")
-print(f"Database reached (Postgres {v}).")' || stop "fix the database first (docs/server-podman.md, step 2). Nothing was started."
+print(f"Database reached (Postgres {v}).")' || stop "fix the database first (README.md, step 2). Nothing was started."
 }
 
 case "${1:-install}" in

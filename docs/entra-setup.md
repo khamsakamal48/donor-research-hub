@@ -37,8 +37,3 @@ ENTRA_API_AUDIENCE=api://<api app client id>
 
 The API checks every request's token: its signature (Microsoft's published keys), tenant, audience, expiry and
 role. A token with no hub role gets "Your account has no role in the Donor Research hub".
-
-## Local development
-
-Set `HUB_AUTH_MODE=dev`. Sign-in is skipped and the top bar shows a user switcher (researcher, Head of DR,
-viewer, admin) so every role can be tried. Never use dev mode on a reachable server.

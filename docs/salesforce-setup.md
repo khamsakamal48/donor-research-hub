@@ -23,7 +23,7 @@ collector-web ──(webhook: Salesforce ID, RE ID)──► n8n ──(fixed GE
 |---|---|
 | Salesforce sign-in | n8n credential `Salesforce account - Kamal` |
 | Webhook key | n8n credential `Donor Hub webhook key` (header `X-Donor-Hub-Key`) |
-| The same key for the hub | `SALESFORCE_WEBHOOK_SECRET` in `/etc/donor-hub/lookups.env` on the server, or `~/.config/donor-hub/local.env` on the laptop |
+| The same key for the hub | `SALESFORCE_WEBHOOK_SECRET` in `/etc/donor-hub/lookups.env` on the server |
 
 To change the key: `openssl rand -hex 32`, put it in both places, then start the hub again.
 
@@ -45,7 +45,7 @@ fact carries a note of what was decided last time.
 ## Changing what is read
 
 Add the field, or a new line for a new object, in the node *List the queries*, then use it in `collectors/web/salesforce.py`. Download the workflow over
-`n8n/salesforce-record.json` and run `pytest collectors/web/tests`.
+`n8n/salesforce-record.json` and commit both.
 
 ## Using it from another workflow
 

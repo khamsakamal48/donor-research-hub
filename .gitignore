@@ -10,9 +10,9 @@
 !**/package-lock.json
 !**/tsconfig*.json
 !**/schema/*.json
-!n8n/**/*.json
+!n8n/salesforce-record.json
+!n8n/database-update.json
 !collectors/agent/policy.json
-!collectors/agent/tests/world/sites.json
 !deploy/chrome-seccomp.json
 Donor-Research_*.md
 Donor-Research_*.pdf
