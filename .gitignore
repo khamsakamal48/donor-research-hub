@@ -1,0 +1,43 @@
+# DPDP Act 2023: never commit alumni data of any kind.
+*.csv
+*.xlsx
+*.xls
+*.parquet
+*.pkl
+*.dump
+*.json
+!**/package.json
+!**/package-lock.json
+!**/tsconfig*.json
+!**/schema/*.json
+!n8n/**/*.json
+!collectors/agent/policy.json
+!collectors/agent/tests/world/sites.json
+!deploy/chrome-seccomp.json
+Donor-Research_*.md
+Donor-Research_*.pdf
+data/
+feeds/out/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python / Node
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+node_modules/
+dist/
+
+# Local browser checks
+.playwright-mcp/
+
+# Local code index
+.codegraph/
+
+# Design tools: working files
+.taste-skill/

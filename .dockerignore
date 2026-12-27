@@ -1,0 +1,22 @@
+# Keep images small and free of personal data
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.venv
+**/.pytest_cache
+.playwright-mcp
+**/*.csv
+**/*.xlsx
+**/*.xls
+**/*.parquet
+**/*.pkl
+**/.env
+**/.env.*
+Donor-Research_*.md
+Donor-Research_*.pdf
+
+# Design mock-ups and test notes: not part of the app
+hub-web/design
+hub-web/.impeccable
+.codegraph

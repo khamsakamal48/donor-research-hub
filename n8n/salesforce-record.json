@@ -1,0 +1,372 @@
+{
+  "name": "Salesforce record of one alum (read-only)",
+  "nodes": [
+    {
+      "id": "note",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ],
+      "parameters": {
+        "width": 1080,
+        "height": 300,
+        "content": "## One alum's Salesforce record (read-only)\nThe one place that reads Salesforce, for the donor research hub (webhook) and any other workflow (Execute Workflow).\n\n- **Input:** `salesforce_account_id` and/or `re_lookup_id`; or `id`, which may be either. People are found by ID only, never by name.\n- **`view`:** leave out for the full record; `dossier` for the `crm_*` layout the HNI Dossier skill uses.\n- **Fixed queries**, all listed in *List the queries*, sent at the same time by *Get all from Salesforce*. To read more, add a line there; it appears in `record` under its key.\n- **Both Salesforce nodes are GET.** Never add a POST, PATCH, PUT or DELETE, or a Salesforce create/update/delete node.\n- Donor data is not kept in this workflow's execution log. Project copy: `n8n/salesforce-record.json`."
+      }
+    },
+    {
+      "id": "hook",
+      "name": "Hub asks for a person",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "donor-hub-salesforce-record",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "donor-hub-salesforce-record",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "JKW94866vuOQjJND",
+          "name": "Donor Hub webhook key"
+        }
+      }
+    },
+    {
+      "id": "sub",
+      "name": "Another workflow asks",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "view",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "check",
+      "name": "Check the IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ],
+      "notes": "Why Code: strict checks on the IDs, so nothing but a plain ID can ever reach a query.",
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst b = j.body || j;\nconst text = v => String(v ?? '').trim();\nconst view = b.view === 'dossier' ? 'dossier' : 'record';\nlet sid = text(b.salesforce_account_id), rid = text(b.re_lookup_id);\nconst either = text(b.id);\nif (either) { if (/^001[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$/.test(either)) sid = either; else rid = either; }\nconst good = (!sid || /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/.test(sid)) && (!rid || /^[A-Za-z0-9-]{1,20}$/.test(rid)) && (sid || rid);\nif (!good && view === 'record') throw new Error('Not a Salesforce ID or RE ID');\nconst where = [];\nif (good && sid) where.push(`Id = '${sid}'`);\nif (good && rid) where.push(`Alumni_ID_Number__pc = '${rid}'`, `Non_Alumni_Id__c = '${rid}'`);\nif (!good) where.push(\"Id = '000000000000000AAA'\");\nreturn [{ json: { sid, rid, view, where: where.join(' OR ') } }];"
+      }
+    },
+    {
+      "id": "find",
+      "name": "Find the person",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "parameters": {
+        "method": "GET",
+        "url": "https://iitbombay.my.salesforce.com/services/data/v62.0/query",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "salesforceOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=SELECT Id, Alumni_ID_Number__pc, Non_Alumni_Id__c, Batch__c FROM Account WHERE IsPersonAccount = true AND ({{ $json.where }}) LIMIT 10"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "uxRBPC8M6QOWCt8J",
+          "name": "Salesforce account - Kamal"
+        }
+      }
+    },
+    {
+      "id": "choose",
+      "name": "Choose by ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        100
+      ],
+      "notes": "Why Code: Salesforce ID first, then RE ID, and never a guess between two accounts.",
+      "parameters": {
+        "jsCode": "const { sid, rid } = $('Check the IDs').first().json;\nconst r = $input.first().json;\nif (!Array.isArray(r.records)) return [{ json: { ok: false, status: 'error', errors: [`Find the person: ${r.errorCode || 'error'} ${r.message || ''}`.trim()] } }];\nconst rows = r.records;\nconst found = (row, how) => [{ json: { ok: true, status: 'found', id: row.Id, batch: row.Batch__c || '000000000000000AAA', matched_by: how } }];\nconst direct = sid && rows.find(x => x.Id.slice(0, 15) === sid.slice(0, 15));\nif (direct) return found(direct, 'Salesforce ID');\nfor (const field of ['Alumni_ID_Number__pc', 'Non_Alumni_Id__c']) {\n  const hits = rid ? rows.filter(x => x[field] === rid) : [];\n  if (hits.length > 1) return [{ json: { ok: true, status: 'ambiguous' } }];\n  if (hits.length) return found(hits[0], 'RE ID');\n}\nreturn [{ json: { ok: true, status: 'not_found' } }];"
+      }
+    },
+    {
+      "id": "if",
+      "name": "Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "found",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "list",
+      "name": "List the queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "notes": "Why Code: one readable list of every query. Each line becomes one item, so they can all be sent at once.",
+      "parameters": {
+        "jsCode": "// Everything that is read from Salesforce. [key in the answer, query, related list to unwrap]\nconst { id, batch } = $input.first().json;\nconst related = (fields, list) => `SELECT Id, (SELECT ${fields} FROM ${list}) FROM Account WHERE Id = '${id}'`;\nconst Q = [\n  ['account', `SELECT Id, Name, FirstName, LastName, Salutation, CurrencyIsoCode, Alumni_ID_Number__pc, Non_Alumni_Id__c, PersonGenderIdentity, PersonBirthdate, Deceased__c, PersonMailingCity, PersonMailingState, PersonMailingCountry, PersonOtherCity, City__c, LinkedIn__c, Owner.Name, RecordType.DeveloperName, Donar_Type1__c, Donor_Segment__c, Donor_Circle__c, Stewardship_Category__c, Net_Worth__c, Life_Time_Donation_Amount__c, Number_of_Giving_Years__c, Soft_Credit_Total__c, Primary_Chapter__r.Name, Current_Employer__c, Hobbies__c, Interest_Areas__c, Philantrophic_Interest_Areas__c, Affiliations__pc, Board_Memberships__pc, Major_Investments__pc, Major_Donations__pc, Professional_Skills__c, Family_News_and_Achievements__c, New_or_Noteworthy__c, Community_Service_Involvement__c, Additional_Information__pc, Batch__r.Name, Batch__r.Batch_Leader__r.Name, Batch__r.Batch_Leader_2__r.Name, Batch__r.Batch_Leader_3__r.Name, Batch__r.Batch_Leader_4__r.Name, Batch__r.Batch_Leader_5__r.Name FROM Account WHERE Id = '${id}'`],\n  ['education', related('University_Name__c, Degree__c, Department__c, Major__c, Field_of_Study__c, Entry_Year__c, Graduation_Year__c, Hostel__c', 'PersonPersonEducations'), 'PersonPersonEducations'],\n  ['employment', related('Company_Name__c, Designation__c, Job_Designation__c, Designation_Category__c, Start_Month__c, Start_Year__c, End_Month__c, End_Year__c, Current_Organization__c', 'PersonEmploymentDetails'), 'PersonEmploymentDetails'],\n  ['gifts', `SELECT Id, OriginalAmount, CurrencyIsoCode, Realized_Amount__c, Conversion_Rate__c, TransactionDate, Status, Campaign.Name, Donation_For__c, Vertical__c FROM GiftTransaction WHERE DonorId = '${id}'`],\n  ['gift_causes', `SELECT GiftTransactionId, GiftDesignation.Name, Amount, Percent FROM GiftTransactionDesignation WHERE GiftTransaction.DonorId = '${id}'`],\n  ['pledges', related('ExpectedTotalCmtAmount, TotalPaidTransactionAmount, WrittenOffAmount, CurrencyIsoCode, EffectiveStartDate, ExpectedEndDate, Status, Pledge_Type__c, Campaign.Name', 'GiftCommitments'), 'GiftCommitments'],\n  ['soft_credits', related('SoftCreditAmount, CurrencyIsoCode, Role', 'GiftSoftCredits'), 'GiftSoftCredits'],\n  ['opportunities', `SELECT Name, StageName, Amount, CurrencyIsoCode, CloseDate, NextStep, Donation_Cause__c, Donation_Sub_Cause__c, Description, CreatedDate FROM Opportunity WHERE AccountId = '${id}'`],\n  ['awards', related('Name, Award__c, Type__c, Year__c, Recognition__c', 'Awards__r'), 'Awards__r'],\n  ['registrations', related('Event__r.Name, Event__r.Event_starts_on__c', 'Registrations__r'), 'Registrations__r'],\n  ['family', related('Relationship__c, Spouse_Company_Name__c, Spouse_Profession__c', 'Family_Details__r'), 'Family_Details__r'],\n  ['chapter_roles', related('Position1__c, Chapter__r.Name, Active__c', 'Committee_Members__r'), 'Committee_Members__r'],\n  ['tasks', `SELECT Subject, Description, ActivityDate, CreatedDate, Status, TaskSubtype, Note__c, Owner.Name FROM Task WHERE AccountId = '${id}' AND (Note__c = true OR TaskSubtype IN ('Email', 'Call') OR Status = 'Completed') ORDER BY Note__c DESC, CreatedDate DESC LIMIT 200`],\n  ['meetings', `SELECT Subject, Description, ActivityDate, Location, Owner.Name FROM Event WHERE AccountId = '${id}' ORDER BY ActivityDate DESC LIMIT 100`],\n  ['same_batch', `SELECT Name, Alumni_ID_Number__pc, Life_Time_Donation_Amount__c, CurrencyIsoCode, (SELECT Hostel__c, University_Name__c FROM PersonPersonEducations) FROM Account WHERE Batch__c = '${batch}' AND IsPersonAccount = true AND Life_Time_Donation_Amount__c > 0 AND Id != '${id}' ORDER BY Life_Time_Donation_Amount__c DESC LIMIT 200`],\n];\nreturn Q.map(([key, soql, list]) => ({ json: { key, soql, list: list || null } }));"
+      }
+    },
+    {
+      "id": "get",
+      "name": "Get all from Salesforce",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "notes": "Sends every query at the same time (no batching set).",
+      "parameters": {
+        "method": "GET",
+        "url": "https://iitbombay.my.salesforce.com/services/data/v62.0/query",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "salesforceOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.soql }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "body"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "uxRBPC8M6QOWCt8J",
+          "name": "Salesforce account - Kamal"
+        }
+      }
+    },
+    {
+      "id": "join",
+      "name": "Put it together",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        0
+      ],
+      "notes": "Why Code: joins the answers into one record and turns any refused or cut-off answer into an error instead of an empty list.",
+      "parameters": {
+        "jsCode": "const who = $('Choose by ID').first().json;\nconst asked = $('List the queries').all().map(x => x.json);\nconst got = $input.all();\nconst errors = [], record = {};\nasked.forEach(({ key, list }, i) => {\n  let r;\n  try { r = JSON.parse(got[i].json.body); } catch (e) { r = null; }\n  if (list && r && Array.isArray(r.records)) r = r.records.length ? (r.records[0][list] || { records: [], done: true }) : null;\n  if (!r || !Array.isArray(r.records)) {\n    const p = Array.isArray(r) ? r[0] : r;\n    errors.push(`${key}: ${p?.errorCode || 'no answer'} ${p?.message || ''}`.replace(/\\s+/g, ' ').trim().slice(0, 300));\n    record[key] = [];\n    return;\n  }\n  if (r.done === false && key !== 'same_batch') errors.push(`${key}: too many records for one answer`);\n  record[key] = r.records;\n});\nrecord.account = record.account[0] || null;\nif (!record.account && !errors.length) errors.push('account: no answer');\nreturn [{ json: { ok: !errors.length, status: errors.length ? 'error' : 'found', errors, id: who.id, matched_by: who.matched_by, url: `https://iitbombay.my.salesforce.com/${who.id}`, record } }];"
+      }
+    },
+    {
+      "id": "answer",
+      "name": "Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        100
+      ],
+      "notes": "Why Code: the same record in the layout the caller asked for.",
+      "parameters": {
+        "jsCode": "const { view, sid, rid } = $('Check the IDs').first().json;\nconst r = $input.first().json;\nif (view === 'record') {\n  if (r.record && r.ok) delete r.errors;\n  if (!r.ok) return [{ json: { ok: false, status: 'error', errors: r.errors } }];   // never a partial record\n  return [{ json: r }];\n}\n\n// ---- view 'dossier': the crm_* fields of the HNI Dossier skill, same names and shapes as get_re_profile\nconst input_id = sid || rid;\nif (r.status === 'not_found') return [{ json: { found: false, input_id, message: 'No Salesforce account has this ID as its Salesforce ID or RE ID. Ask the researcher to re-check the ID.' } }];\nif (r.status === 'ambiguous') return [{ json: { found: false, input_id, message: 'Two Salesforce accounts carry this RE ID. Ask the researcher for the Salesforce account ID.' } }];\nif (!r.record || !r.record.account) throw new Error((r.errors || ['Salesforce did not answer']).join('; '));\nconst d = r.record, a = d.account;\nconst UNDATED = \"date unknown (moved from Raiser's Edge)\";\nconst clip = (s, n) => { s = String(s || '').replace(/<[^<>]{1,300}>/g, ' ').trim(); return s ? (s.length > n ? s.slice(0, n) + '…' : s) : null; };\nconst items = s => String(s || '').split(/[;\\n]/).map(x => x.trim()).filter(Boolean);\nconst when = (m, y) => y ? [m, y].filter(Boolean).join(' ') : null;\nconst newest = (x, y) => String(y.date || '').localeCompare(String(x.date || ''));\nconst iitb = s => /\\b(IIT[\\s-]?Bombay|IITB|Indian Institute of Technology,?\\s*(\\(IIT\\)\\s*)?Bombay)\\b/i.test(s || '');\nconst city = a.PersonMailingCity || a.PersonOtherCity || a.City__c || '', state = a.PersonMailingState || '', country = a.PersonMailingCountry || '';\n\n// Rupee value on the day of the gift. Rates that do not fit the currency are named in crm_giving_notes.\nconst causes = {};\nfor (const c of d.gift_causes) (causes[c.GiftTransactionId] ||= []).push(c);\nconst donations = [], notes = [];\nlet total = 0;\nfor (const g of d.gifts) {\n  if (g.Status !== 'Paid' || g.OriginalAmount == null) continue;\n  const cur = g.CurrencyIsoCode || 'INR', rate = g.Conversion_Rate__c;\n  let inr = g.OriginalAmount;\n  // Rates are stored as dollars per rupee, so a rate below 1 beside a rupee amount is normal.\n  if (cur !== 'INR' && ((rate != null && rate >= 1) || !g.Realized_Amount__c)) { inr = null; notes.push(`${g.TransactionDate}: ${cur} ${g.OriginalAmount} has no usable rupee value and is left out of the total`); }\n  else if (cur !== 'INR') inr = g.Realized_Amount__c;\n  total += inr || 0;\n  const parts = causes[g.Id] || [{}];\n  for (const p of parts) {\n    const share = p.Percent != null ? p.Percent / 100 : p.Amount != null && g.OriginalAmount ? p.Amount / g.OriginalAmount : parts.length === 1 ? 1 : 0;\n    const cause = p.GiftDesignation?.Name || null, campaign = g.Campaign?.Name || null;\n    donations.push({ date: g.TransactionDate, type: 'Donation', amount: inr == null ? null : Math.round(inr * share), original_amount: g.OriginalAmount * share, original_currency: cur, campaign, fund: cause, purpose: cause || g.Donation_For__c || campaign });\n  }\n}\nconst said = t => { const x = clip(t.Description, 1500); return x && x !== (t.Subject || '').trim() ? x : null; };\n// Replies repeat the same text: keep the newest email of each subject and say how many there were.\nconst emailKey = t => String(t.Subject || '').replace(/^(\\s*(email|re|fwd?|fw)\\s*:)+\\s*/i, '').trim().toLowerCase();\nconst dayOf = t => t.ActivityDate || (t.CreatedDate || '').slice(0, 10);\nconst threads = {}, tasks = [];\nfor (const t of d.tasks.filter(t => !t.Note__c && said(t))) {\n  const key = t.TaskSubtype === 'Email' && emailKey(t);\n  if (!key) { tasks.push({ t, n: 1 }); continue; }\n  const seen = threads['k:' + key];\n  if (!seen) tasks.push(threads['k:' + key] = { t, n: 1 });\n  else { seen.n++; if (dayOf(t) > dayOf(seen.t)) seen.t = t; }\n}\nreturn [{ json: {\n  found: true, source: 'Salesforce', matched_by: r.matched_by, salesforce_account_id: r.id, salesforce_url: r.url,\n  system_record_id: r.id, lookup_id: a.Alumni_ID_Number__pc || a.Non_Alumni_Id__c || null,\n  crm_name: a.Name, crm_first_name: a.FirstName || null, crm_last_name: a.LastName || null, crm_title: a.Salutation || null,\n  crm_gender: a.PersonGenderIdentity || null, crm_deceased: a.Deceased__c === true || /^(yes|true)$/i.test(String(a.Deceased__c)),\n  crm_location: (!city && !state && country === 'India') ? '' : [city, state, country].filter(Boolean).join(', '),\n  crm_address: { city: city || null, state: state || null, country: country || null },\n  crm_linkedin_url: a.LinkedIn__c || null, crm_profile_picture_url: null,\n  crm_education: d.education.map(e => ({ school: e.University_Name__c || null, is_iitb: iitb(e.University_Name__c), degree: e.Degree__c || null, department: e.Department__c || e.Major__c || e.Field_of_Study__c || null, minors: null, campus: null, year: e.Graduation_Year__c || null, date_entered: e.Entry_Year__c || null, class_of: e.Graduation_Year__c || null, status: null, hostel: e.Hostel__c || null, primary: null })),\n  crm_relations: d.employment.map(e => ({ company: e.Company_Name__c || null, position: e.Designation__c || e.Job_Designation__c || null, start: when(e.Start_Month__c, e.Start_Year__c), end: when(e.End_Month__c, e.End_Year__c), is_primary_business: e.Current_Organization__c === true, type: 'Employer', comment: e.Designation_Category__c || null })),\n  crm_hobbies: items(a.Hobbies__c),\n  crm_awards: d.awards.map(w => [w.Award__c || w.Name, w.Year__c].filter(Boolean).join(', ')),\n  crm_circle: items(a.Stewardship_Category__c || a.Donor_Circle__c),\n  crm_donations: donations.sort(newest), crm_gift_total: Math.round(total), crm_giving_notes: notes,\n  crm_pledges: d.pledges.map(p => ({ date: p.EffectiveStartDate || null, amount: p.ExpectedTotalCmtAmount ?? null, currency: p.CurrencyIsoCode, balance: p.ExpectedTotalCmtAmount == null || p.TotalPaidTransactionAmount == null ? null : Math.max(0, p.ExpectedTotalCmtAmount - p.TotalPaidTransactionAmount - (p.WrittenOffAmount || 0)), purpose: p.Campaign?.Name || null, status: p.Status || null })),\n  crm_actions: [\n    ...d.meetings.map(m => ({ date: m.ActivityDate, category: 'Meeting', type: null, status: null, completed: null, summary: m.Subject || null, description: clip(m.Description, 1200), fundraisers: m.Owner?.Name || null })),\n    ...tasks.map(({ t, n }) => ({ date: dayOf(t), category: t.TaskSubtype || 'Task', type: null, status: t.Status, completed: t.Status === 'Completed', summary: (t.Subject || '') + (n > 1 ? ` (newest of ${n} emails)` : '') || null, description: clip(t.Description, 1200), fundraisers: t.Owner?.Name || null })),\n  ].sort(newest).slice(0, 50),\n  crm_notes: d.tasks.filter(t => t.Note__c).map(t => ({ date: t.ActivityDate || UNDATED, type: 'Note', summary: t.Subject || null, text: clip(t.Description, 1500) })).slice(0, 40),\n  crm_opportunities: d.opportunities.map(o => ({ name: o.Name, purpose: [o.Donation_Cause__c, o.Donation_Sub_Cause__c].filter(Boolean).join(', ') || null, status: o.StageName, ask_amount: o.Amount ?? null, currency: o.CurrencyIsoCode, expected_amount: null, funded_amount: null, ask_date: null, expected_date: o.CloseDate, deadline: null, next_step: o.NextStep || null, about: clip(o.Description, 1200) })),\n  crm_boards: a.Board_Memberships__pc || null, crm_affiliations: a.Affiliations__pc || null, crm_interests: [a.Interest_Areas__c, a.Philantrophic_Interest_Areas__c].filter(Boolean).join('; ') || null,\n  crm_account_owner: a.Owner?.Name || null, crm_home_chapter: a.Primary_Chapter__r?.Name || null,\n  crm_events_registered: d.registrations.map(x => ({ event: x.Event__r?.Name || null, date: (x.Event__r?.Event_starts_on__c || '').slice(0, 10) || null })),\n  crm_endpoint_errors: r.errors || [],\n} }];"
+      }
+    }
+  ],
+  "connections": {
+    "Hub asks for a person": {
+      "main": [
+        [
+          {
+            "node": "Check the IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Another workflow asks": {
+      "main": [
+        [
+          {
+            "node": "Check the IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the IDs": {
+      "main": [
+        [
+          {
+            "node": "Find the person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the person": {
+      "main": [
+        [
+          {
+            "node": "Choose by ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose by ID": {
+      "main": [
+        [
+          {
+            "node": "Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Found?": {
+      "main": [
+        [
+          {
+            "node": "List the queries",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List the queries": {
+      "main": [
+        [
+          {
+            "node": "Get all from Salesforce",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all from Salesforce": {
+      "main": [
+        [
+          {
+            "node": "Put it together",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put it together": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 170
+  }
+}

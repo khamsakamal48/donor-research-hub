@@ -1,0 +1,9 @@
+#!/bin/sh
+# Claude Code calls this ($BROWSER) to show its sign-in page: open it as a tab in this workspace's browser.
+exec python3 - "$1" <<'PY'
+import os, sys, urllib.parse, urllib.request
+u = sys.argv[1]
+if u.startswith("https://"):
+    q = urllib.request.Request(os.environ["WORKSPACE_CDP"] + "/json/new?" + urllib.parse.quote(u, safe=""), method="PUT")
+    urllib.request.urlopen(q, timeout=10).read()
+PY

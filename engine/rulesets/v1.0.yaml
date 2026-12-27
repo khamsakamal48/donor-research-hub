@@ -1,0 +1,252 @@
+# Donor research ruleset v1.0
+# Ported from Donor Research (Old)/donor-research/references/net-worth-methodology.md, which
+# itself derives from Lead_Donor_Research_SOP_Updated.md (SOP v1.0).
+#
+# Every constant the engine uses lives here with an ID. Tags:
+#   SOP       - in the approved SOP or its Annexures (ref names the clause)
+#   PROPOSED  - not in the SOP; fills one of its [PLACEHOLDER] sections. Shown in every result it moves.
+#   SOP-GAP   - the SOP contradicts itself or stops short; needs a Head of Donor Relations ruling.
+#
+# Changing any value means publishing a new version file (v1.1.yaml ...). Results always record the
+# version and content hash they were computed with, so old results stay reproducible.
+
+version: "1.0"
+effective_from: 2026-12-20
+status: draft            # draft -> approved (by Head of Donor Relations)
+approved_by: null
+units: "Money in INR crore unless the rule says otherwise. 1 crore = 10,000,000."
+
+rules:
+
+  # ---------------------------------------------------------------- Bands (SOP §8.1)
+  band.threshold.A:
+    value: 216
+    tag: SOP
+    ref: "SOP §8.1"
+    text: "Band A: INR 216 crore and above."
+  band.threshold.B:
+    value: 100
+    tag: SOP
+    ref: "SOP §8.1"
+    text: "Band B: INR 100 to 215 crore."
+  band.threshold.C:
+    value: 36
+    tag: SOP
+    ref: "SOP §8.1"
+    text: "Band C: INR 36 to 99 crore. Below 36 with a trajectory is Corridors of Wealth (CoW)."
+  band.boundary_margin:
+    value: 0.20
+    tag: PROPOSED
+    ref: "methodology: Bands"
+    text: "Within ±20% of a band boundary, record both bands and use the conservative one for the ask."
+
+  # ---------------------------------------------------------------- Salaried (Route 1, all PROPOSED)
+  salaried.tax_factor:
+    value: {IN: 0.65, INTL: 0.55}
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 3"
+    text: "Post-tax income = gross × 0.65 in India, × 0.55 in US / UK / EU."
+  salaried.region.countries:
+    value:
+      IN: [India]
+      INTL: [United States, USA, US, United Kingdom, UK, Germany, France, Netherlands, Ireland, Sweden,
+             Denmark, Finland, Belgium, Austria, Italy, Spain, Portugal, Luxembourg, Switzerland,
+             Norway]
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 4"
+    text: "India uses the India savings table; US / UK / EU use the international table."
+  salaried.region.default:
+    value: INTL
+    tag: PROPOSED
+    ref: "engine default"
+    text: "A country not listed in either region uses the international (US / UK / EU) tables. Flagged on every use."
+  salaried.savings_rate.IN:
+    value:
+      - {upto_inr_cr: 1, rate: 0.40}
+      - {upto_inr_cr: 5, rate: 0.50}
+      - {upto_inr_cr: null, rate: 0.60}
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 4"
+    text: "India, gross per year: under ₹1 Cr saves 40%, ₹1–5 Cr 50%, over ₹5 Cr 60%."
+  salaried.savings_rate.INTL:
+    value:
+      - {upto_usd: 300000, rate: 0.35}
+      - {upto_usd: 1000000, rate: 0.45}
+      - {upto_usd: null, rate: 0.55}
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 4"
+    text: "US / UK / EU, gross per year: under $300K saves 35%, $300K–1M 45%, over $1M 55%."
+  salaried.savings_rate.blend_margin:
+    value: 0.20
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 4"
+    text: "Within ±20% of a savings-tier boundary, interpolate linearly between the two rates."
+  salaried.growth_multiplier:
+    value:
+      - {under_years: 15, multiplier: 1.25}
+      - {under_years: 25, multiplier: 1.5}
+      - {under_years: null, multiplier: 2.0}
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 5"
+    text: "Accumulated savings × 1.25 for careers under 15 years, × 1.5 for 15–24, × 2.0 for 25 or more."
+  salaried.old_role.years:
+    value: 10
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 2"
+    text: "A role that ended more than 10 years ago is 'old'."
+  salaried.old_role.factor:
+    value: 0.5
+    tag: PROPOSED
+    ref: "methodology Route 1 Step 2"
+    text: "Halve today's published pay for an old role unless era-specific evidence exists."
+
+  # ---------------------------------------------------------------- Partner (Route 4)
+  partner.comp.mbb_senior:
+    value: {currency: USD, low: 1500000, high: 3000000}
+    tag: PROPOSED
+    ref: "methodology Route 4"
+    text: "MBB senior partner pay ≈ USD 1.5–3M a year; the engine uses the midpoint when no disclosed figure exists."
+  partner.comp.big4_senior:
+    value: {currency: INR, low: 30000000, high: 100000000}
+    tag: PROPOSED
+    ref: "methodology Route 4"
+    text: "Big 4 senior partner pay ≈ ₹3–10 Cr a year; midpoint used when no disclosed figure exists."
+  partner.ib_md_bonus_multiple:
+    value: 1.0
+    tag: PROPOSED
+    ref: "methodology Route 4 (KT document)"
+    text: "Investment banking MD and above: bonus at least matches base, so total pay = base × (1 + 1.0) when only base is known."
+  partner.mbb_band_a:
+    value: {tenure_years: 25, senior_partner_years: 14, on_website: true}
+    tag: SOP
+    ref: "SOP §8.2 (Top Consulting Partner)"
+    text: "McKinsey/BCG/Bain, 25 years' tenure, Senior Partner 14+ years, listed on the firm website → Band A."
+
+  # ---------------------------------------------------------------- Founder (Route 2)
+  founder.min_tenure_years:
+    value: 4
+    tag: SOP
+    ref: "SOP §8.2 (Exit consideration)"
+    text: "A founder who left before 4 years cannot encash sweat equity; the stake counts as zero."
+  founder.unicorn_default_stake:
+    value: 0.03
+    tag: SOP
+    ref: "SOP §8.2 (Unicorn co-founder)"
+    text: "With 3–4 co-founders each typically holds 3–4%. Stake unknown → the conservative 3% is used."
+  founder.growth_pool:
+    value: {pool: 0.40, min_valuation_usd: 200000000}
+    tag: SOP
+    ref: "SOP §8.2 (Growth-stage co-founder)"
+    text: "Valuation $200M+, up to Series D: the founders' pool holds about 40%."
+  founder.equal_split:
+    value: true
+    tag: SOP
+    ref: "SOP §15.1"
+    text: "Equity split unclear → assume an equal split among co-founders."
+  founder.illiquidity_discount:
+    value: {standard: 0.275, stale_or_preferenced: 0.45, stale_months: 24}
+    tag: PROPOSED
+    ref: "methodology Route 2 (Common rules)"
+    text: "Private stakes: subtract 25–30% (27.5% used). Use 40–50% (45% used) when the latest valuation is over 24 months old or a heavy liquidation-preference stack sits ahead of common."
+  founder.pledge_red_flag:
+    value: 0.25
+    tag: PROPOSED
+    ref: "methodology Route 2 Type A"
+    text: "Pledged shares are subtracted. Pledging above 25% of the holding is a liquidity red flag."
+  founder.acquihire_years:
+    value: 2
+    tag: SOP
+    ref: "SOP §8.2 (Acquisition impact)"
+    text: "Undisclosed acquisition within 1–2 years of incorporation → likely acqui-hire or distress sale; no value is assigned."
+
+  # ---------------------------------------------------------------- Investor (Route 3)
+  investor.hurdle:
+    value: 0.08
+    tag: SOP
+    ref: "SOP Annexure 3"
+    text: "Carry = (IRR − 8%) × fund value."
+  investor.carry_share:
+    value: 0.20
+    tag: SOP
+    ref: "SOP §8.2 / Annexure 3"
+    text: "Compensation = 20% of the carry."
+  investor.carry_reading:
+    value: {for_band: conservative}
+    tag: SOP-GAP
+    ref: "SOP Annexure 3 worked example"
+    text: "The SOP's Mayfield example attributes the whole carry pool to the partner and skips the 20% step. Both readings are computed and shown; the band uses the lower one until the Head of Donor Relations rules."
+  investor.management_fee:
+    value: 0.02
+    tag: SOP
+    ref: "SOP Annexure 3"
+    text: "Management fees = 2% of fund value. Shown for context; not added to personal net worth."
+  investor.carry_realised_after_years:
+    value: 8
+    tag: PROPOSED
+    ref: "methodology Route 3 (Practical guidance)"
+    text: "Carry from a fund whose vintage is 8+ years old is treated as paid out (SEMI); younger funds' carry is PAPER, unless a fact says otherwise."
+  investor.fund_leadership:
+    value:
+      A: {min_fund_usd: 1000000000, min_irr: 0.12, max_rank: 3}
+      B: {min_fund_usd: 500000000, min_irr: 0.12, max_rank: 3}
+    tag: SOP
+    ref: "SOP §8.2, Annexure 2"
+    text: "Fund ≥ $1B, IRR ≥ 12%, top 2–3 of senior management → Band A. $500M–1B on the same terms → Band B."
+  investor.personal_capacity:
+    value: A
+    tag: SOP
+    ref: "SOP §8.2, Annexure 1"
+    text: "Personal-capacity investing at later-stage VC (indicators confirmed by the researcher) → typically Band A."
+
+  # ---------------------------------------------------------------- Listed executive (Route 5)
+  listed_exec.high_earner:
+    value: {min_usd: 2000000, min_inr: 160000000}
+    tag: SOP
+    ref: "SOP §8.2 (High earner)"
+    text: "Annual pay of $2–5M or ₹16–40 Cr → Band A."
+
+  # ---------------------------------------------------------------- Cross-check
+  crosscheck.shareholding_divisor:
+    value: {executive: 0.35, promoter: 0.85}
+    tag: PROPOSED
+    ref: "methodology Cross-check methods"
+    text: "Net worth ≈ visible stock ÷ 0.30–0.35 for a diversified executive (0.35, the conservative end); ÷ 0.85 for a promoter or founder-chairman."
+  crosscheck.age_income_divisor:
+    value: 10
+    tag: PROPOSED
+    ref: "methodology Cross-check methods"
+    text: "Age × income ÷ 10: a sanity check only; never counts as the independent second method."
+  crosscheck.agreement:
+    value: {agree: 2.0, diverge: 3.0}
+    tag: PROPOSED
+    ref: "skill Step 6"
+    text: "Within 2× → band on the better-evidenced figure (max Medium; High only on direct disclosure). 2–3× → Low. Over 3× → do not band (Unidentified – High Potential)."
+  crosscheck.evidence_rank:
+    value: [disclosure, shareholding, portfolio, primary]
+    tag: PROPOSED
+    ref: "methodology Cross-check methods"
+    text: "When methods agree, the figure from the better-evidenced method is banded, in this order."
+
+  # ---------------------------------------------------------------- Liquidity and capacity
+  capacity.rate:
+    value: {LIQUID: 0.05, SEMI: 0.03, PAPER: 0.01}
+    tag: PROPOSED
+    ref: "methodology Bands, liquidity, confidence, capacity"
+    text: "Indicative 5-year gift capacity: 5% of net worth if LIQUID, 3% if SEMI, 1–2% if PAPER (1% used)."
+  capacity.major_donor_bar:
+    value: 0.5
+    tag: PROPOSED
+    ref: "KT document"
+    text: "The team's major-donor bar is ₹50 lakh (₹0.5 Cr)."
+  liquidity.overall:
+    value: largest_share
+    tag: PROPOSED
+    ref: "engine"
+    text: "Overall liquidity is the class (LIQUID / SEMI / PAPER) holding the largest share of the banded figure."
+
+  # ---------------------------------------------------------------- Confidence
+  confidence.missing_source_cap:
+    value: Low
+    tag: SOP
+    ref: "skill Step 1; SOP §7.3"
+    text: "If a required source was not checked (needs login, failed, not run), confidence is capped at Low until it is."

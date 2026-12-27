@@ -1,0 +1,149 @@
+{
+  "name": "Salesforce update request to the database team",
+  "nodes": [
+    {
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "width": 860,
+        "height": 200,
+        "content": "## Salesforce corrections from the Donor Research hub\nWhen a researcher presses **Review and send**, the hub posts the list here and one email goes to it.operations@iitbacr.com, which opens a ticket.\n\n- It only sends an email. Nothing is written to Salesforce.\n- The address is fixed in **Write the email**; the hub cannot change it. A request with `test: true` goes to Kamal only.\n- It must be sent from Kamal's Outlook: the ticketing system ignores mail from it.operations itself.\n- Nothing is kept in the execution log. Copy in the project: n8n/database-update.json"
+      }
+    },
+    {
+      "id": "hook",
+      "name": "Hub sends corrections",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "donor-hub-database-update",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "donor-hub-database-update",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "JKW94866vuOQjJND",
+          "name": "Donor Hub webhook key"
+        }
+      }
+    },
+    {
+      "id": "write",
+      "name": "Write the email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: checks the request and writes one HTML email with a table of any length.\n// The recipients are fixed here. The hub cannot choose who receives the email.\nconst TEAM = 'it.operations@iitbacr.com';\nconst TESTER = 'kamal.hamza@iitbacr.com';\nconst b = $input.first().json.body || {};\nconst text = (v, max = 1500) => String(v == null ? '' : v).replace(/\\s+/g, ' ').trim().slice(0, max);\nconst esc = (v, max) => text(v, max).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst p = b.person || {};\nconst items = Array.isArray(b.items) ? b.items : [];\nif (!text(p.name)) throw new Error('No person named');\nif (!items.length || items.length > 100) throw new Error('Expected 1 to 100 changes');\nconst test = b.test === true;\nconst td = 'style=\"border:1px solid #ccc;padding:6px;vertical-align:top;text-align:left\"';\nconst WHAT = { change: 'Change', add: 'Add', remove: 'Remove or correct' };\nconst link = (u) => (/^https:\\/\\/[^\\s\"<>]+$/i.test(text(u)) ? ` (<a href=\"${esc(u)}\">page</a>)` : '');\nlet rows = '';\nfor (const i of items) {\n  const ch = Array.isArray(i.changes) ? i.changes : [];\n  if (!WHAT[i.kind] || !text(i.subject) || !ch.length) throw new Error('A change is incomplete');\n  ch.forEach((c, n) => {\n    const first = n ? '' : `<td ${td} rowspan=\"${ch.length}\">${WHAT[i.kind]}</td><td ${td} rowspan=\"${ch.length}\">${esc(i.subject)}</td>`;\n    const last = n ? '' : `<td ${td} rowspan=\"${ch.length}\">${esc(i.source)}${link(i.url)}${text(i.reason) ? '<br>' + esc(i.reason) : ''}</td>`;\n    rows += `<tr>${first}<td ${td}>${esc(c.field)}</td><td ${td}>${esc(c.now) || '<i>empty</i>'}</td><td ${td}><b>${esc(c.change_to)}</b></td>${last}</tr>`;\n  });\n}\nconst sid = /^001[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/.test(text(p.salesforce_account_id)) ? text(p.salesforce_account_id) : '';\nconst ids = [sid && `Salesforce account ${sid}`, text(p.re_id) && `RE ID ${esc(p.re_id)}`, text(p.batch) && `batch ${esc(p.batch)}`].filter(Boolean).join(', ');\nconst html = `<html><body style=\"font-family:Arial,sans-serif;font-size:14px;color:#000\">\n<p>Hi team,</p>\n<p>Donor research on <b>${esc(p.name)}</b>${ids ? ` (${ids})` : ''} found ${items.length} ${items.length === 1 ? 'entry' : 'entries'} to update in Salesforce. Please review and update the record.</p>\n<table style=\"border-collapse:collapse\"><tr><th ${td}>What to do</th><th ${td}>Entry</th><th ${td}>Field</th><th ${td}>In Salesforce now</th><th ${td}>Should be</th><th ${td}>Source and reason</th></tr>${rows}</table>\n${text(b.note) ? `<p><b>Note from the researcher:</b> ${esc(b.note)}</p>` : ''}\n<p>Checked and requested by: ${esc(b.requested_by) || 'not given'}. Sent from the Donor Research hub.</p>\n</body></html>`;\nreturn [{ json: { to: test ? TESTER : TEAM, subject: `${test ? '[TEST] ' : ''}Salesforce update request: ${text(p.name, 120)}${text(p.re_id) ? ` (RE ID ${text(p.re_id, 30)})` : ''}`, html } }];\n"
+      },
+      "notes": "Why Code: checks the request and writes one HTML email with a table of any length."
+    },
+    {
+      "id": "mail",
+      "name": "Email the database team",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "toRecipients": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "bodyContent": "={{ $json.html }}",
+        "additionalFields": {
+          "bodyContentType": "html",
+          "saveToSentItems": true
+        }
+      },
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "sOlo4aRn9GbBUHhw",
+          "name": "Kamal Outlook Account"
+        }
+      }
+    },
+    {
+      "id": "done",
+      "name": "Sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "sent",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Hub sends corrections": {
+      "main": [
+        [
+          {
+            "node": "Write the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the email": {
+      "main": [
+        [
+          {
+            "node": "Email the database team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the database team": {
+      "main": [
+        [
+          {
+            "node": "Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 50
+  }
+}

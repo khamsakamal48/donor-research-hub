@@ -1,0 +1,13 @@
+[project]
+name = "research-process"
+version = "1.0.0"
+description = "Contract, registry and conformance kit for swappable donor-research processes"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["research_process"]
