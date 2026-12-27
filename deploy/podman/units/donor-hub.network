@@ -1,0 +1,3 @@
+# The private network the three hub containers share. Nothing else needs to be on it.
+[Network]
+NetworkName=donor-hub

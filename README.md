@@ -35,7 +35,7 @@ be clicked to see its formula, its working, the rule behind it and the evidence,
 | `collectors/browser` | The earlier scripted browser collector. No longer used. |
 | `collectors/onprem` | The earlier connector to the campus Raiser's Edge database. Not used by new research (process 1.2 on). |
 | `n8n/` | `salesforce-record.json`: the workflow that reads Salesforce. The other two are earlier ones, no longer needed; n8n can also receive the pause alerts (`ALERT_WEBHOOK`). |
-| `deploy/` | Docker Compose, the hub image, host nginx config, `.env.example`, database init. |
+| `deploy/` | The hub image, the laptop setup (Docker Compose), the server setup (`podman/`, see `docs/server-podman.md`), nginx config, database init. |
 | `docs/` | `entra-setup.md` (sign-in), `salesforce-setup.md` (read-only Salesforce), `operations.md` (laptop and server set-up, running it), `logins-guide.md` (admin), `researcher-guide.md` (one page for researchers), `research-process.md` (changing the process), `mcp.md` (Claude access). |
 
 ## Data protection (DPDP Act 2023)

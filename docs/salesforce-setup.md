@@ -23,7 +23,7 @@ collector-web ──(webhook: Salesforce ID, RE ID)──► n8n ──(fixed GE
 |---|---|
 | Salesforce sign-in | n8n credential `Salesforce account - Kamal` |
 | Webhook key | n8n credential `Donor Hub webhook key` (header `X-Donor-Hub-Key`) |
-| The same key for the hub | `SALESFORCE_WEBHOOK_SECRET` in `deploy/.env`, or `~/.config/donor-hub/local.env` on the laptop |
+| The same key for the hub | `SALESFORCE_WEBHOOK_SECRET` in `~/.config/donor-hub/lookups.env` on the server, or `~/.config/donor-hub/local.env` on the laptop |
 
 To change the key: `openssl rand -hex 32`, put it in both places, then start the hub again.
 

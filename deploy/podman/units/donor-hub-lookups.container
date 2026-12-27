@@ -1,0 +1,25 @@
+# Fixed look-ups that need nobody's login: Salesforce (through n8n), exchange rates, the SEC filings index.
+[Unit]
+Description=Donor Research hub: look-ups
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=donor-hub-lookups
+Image=localhost/donor-hub-collector-web:current
+Pull=never
+Network=donor-hub.network
+NetworkAlias=collector-web
+EnvironmentFile=%h/.config/donor-hub/lookups.env
+Memory=256m
+NoNewPrivileges=true
+HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+HealthInterval=60s
+HealthTimeout=5s
+HealthStartPeriod=30s
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

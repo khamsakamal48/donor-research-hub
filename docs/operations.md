@@ -3,6 +3,7 @@
 | Guide | For |
 |---|---|
 | This page | Whoever runs the server or the laptop |
+| `docs/server-podman.md` | Whoever installs or updates the hub on the server |
 | `docs/logins-guide.md` | The admin: setting up a researcher's logins, and what to do when research pauses |
 | `docs/researcher-guide.md` | Researchers: one page |
 
@@ -43,30 +44,8 @@ research pauses at Salesforce. For a trial you can paste what Salesforce shows, 
 
 ## On the server
 
-Needs: Linux with Docker and Compose, Postgres 14 or newer, nginx, a domain name, and 8 GB of memory or more free for the
-agent (about 1 GB for each check running at once). It can be a cloud server; nothing on the campus network is needed.
-Sites may challenge a cloud address more often: test each login early. **Do not load real alumni data until step 2 works.**
-
-1. **Database.** As a superuser: `psql -f deploy/db/init.sql`, then `\password hub_app`. The hub creates its tables.
-2. **Microsoft sign-in.** Follow `docs/entra-setup.md`. Give people the Researcher, Head of DR, Viewer or Admin role.
-3. **Settings.** `cp deploy/.env.example deploy/.env && chmod 600 deploy/.env`, then fill it in. Make each token with
-   `openssl rand -hex 32`.
-4. **Start.** `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`
-5. **Domain and nginx.** One domain carries both the dashboard and the sign-in windows.
-   - DNS: point it at the server. Certificate: certbot, or the institute's.
-   - Copy `deploy/nginx/donor-hub.conf` to `/etc/nginx/sites-enabled/`, set the domain and certificate paths, then
-     `nginx -t && systemctl reload nginx`. It forwards `/` to the hub (127.0.0.1:8090) and `/relogin/` to the sign-in
-     windows (127.0.0.1:8091), including the WebSocket that carries the screen.
-   - Firewall: open 443 (and 80 for the redirect) only. 8090 and 8091 listen on the server itself; there is no VNC port.
-   - Set `HUB_PUBLIC_URL=https://<domain>` in `deploy/.env`, so the sign-in cookie is only ever sent over HTTPS.
-6. **Check it.** Sign in to the dashboard. **My logins** must not say the research service is off.
-7. **Salesforce.** Put the n8n webhook key in `SALESFORCE_WEBHOOK_SECRET` (`docs/salesforce-setup.md`).
-8. **Logins.** Set up each researcher with `docs/logins-guide.md`. Laptop logins do not move over; everyone signs in once
-   on the server.
-9. **Alerts (optional).** Set `ALERT_WEBHOOK` to an address that accepts `{"text", "url", "on"}`, such as an n8n flow that
-   posts to Teams. The message has the research number and what is blocked, never a name.
-
-**Updating:** back up the database, get the new code, run step 4 again. Running checks are cut off and repeated; logins stay.
+The server runs the same containers under Podman, without root. **`docs/server-podman.md`** has every step: installing, updating,
+rolling back, backing up, and the memory log. **Do not load real alumni data until its `check.sh` is clean.**
 
 ## Refreshing a source
 
@@ -99,7 +78,7 @@ You can also ask Claude Code to "refresh the research pipeline": it runs the sam
 | What you see | What to do |
 |---|---|
 | Research says **Paused** | It names the cause. See the table in `docs/logins-guide.md` |
-| Everything stays at "Checking sources" | `docker compose … ps`, then `docker compose … logs --tail 100 agent hub` |
+| Everything stays at "Checking sources" | Server: `bash ~/donor-hub/check.sh`, then `podman logs --tail 100 donor-hub-agent`. Laptop: `bash scripts/local.sh logs` |
 | Sign-in tab says the window has closed | The 30 minutes ended. Press **Sign in** again |
 | A site says "Signed in" but is not, or the reverse | Its pages changed. Addresses and hosts are in `collectors/agent/sites.py`, detection in `pages.py` |
 | Research pauses at Salesforce | Open its box: the reason is there. `docs/salesforce-setup.md` |
@@ -127,6 +106,8 @@ Sites distrust an old browser, and it misses security fixes. Once a month, rebui
 ```
 docker build --build-arg CHROME_AS_OF=$(date +%F) -t donor-hub-agent:latest -f collectors/agent/Dockerfile collectors
 ```
+
+For the server, change the date in `CHROME_AS_OF` in `collectors/agent/Dockerfile`, commit it, and update as usual (`docs/server-podman.md`).
 
 Run `collectors/agent/tests/e2e.py` before using it. Back up the `profiles` volume first, with the agent stopped: saved logins cannot go
 back to an older browser. Such a backup holds everyone's sign-ins, so keep it private and delete it once the new version works.

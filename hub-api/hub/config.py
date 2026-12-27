@@ -1,4 +1,4 @@
-"""Settings from the environment. See deploy/.env.example for every variable."""
+"""Settings from the environment. On the server they come from deploy/podman/settings/hub.env."""
 from __future__ import annotations
 
 import os

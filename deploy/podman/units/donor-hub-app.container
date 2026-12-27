@@ -1,0 +1,26 @@
+# The dashboard and its API. Reached only through Nginx on this server.
+[Unit]
+Description=Donor Research hub: dashboard
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=donor-hub-app
+Image=localhost/donor-hub:current
+Pull=never
+Network=donor-hub.network
+NetworkAlias=hub
+PublishPort=127.0.0.1:8090:8000
+EnvironmentFile=%h/.config/donor-hub/hub.env
+Memory=512m
+NoNewPrivileges=true
+HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=60s
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

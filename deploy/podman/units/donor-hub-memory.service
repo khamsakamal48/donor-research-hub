@@ -1,0 +1,6 @@
+[Unit]
+Description=Donor Research hub: write one line to the memory log
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/donor-hub/memory_log.py sample

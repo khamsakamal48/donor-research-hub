@@ -1,0 +1,37 @@
+# Claude and the research browsers. It opens untrusted web pages, so its settings file holds no database password.
+#
+# The limits below are for a server with 3.7 GB of memory. Do not raise them here, where an update would undo it:
+# docs/server-podman.md, "After more memory is added".
+[Unit]
+Description=Donor Research hub: Claude and the browsers
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=donor-hub-agent
+Image=localhost/donor-hub-agent:current
+Pull=never
+Network=donor-hub.network
+NetworkAlias=agent
+PublishPort=127.0.0.1:8091:8080
+EnvironmentFile=%h/.config/donor-hub/agent.env
+Volume=donor-hub-profiles.volume:/profiles
+Memory=1536m
+ShmSize=512m
+# memory-swap is memory and swap together. The score makes this the first thing Linux stops when the server runs out.
+PodmanArgs=--memory-swap=3g --oom-score-adj=800
+# lets the browser use its own sandbox
+SeccompProfile=%h/.config/donor-hub/chrome-seccomp.json
+# time for the browsers to save their sessions
+StopTimeout=45
+HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=60s
+
+[Service]
+Restart=always
+RestartSec=15
+TimeoutStopSec=70
+
+[Install]
+WantedBy=default.target
