@@ -27,7 +27,7 @@ Only people given one of the hub's roles can open it.
    `https://<hub domain>/`.
 2. API permissions → Add → My APIs → *Donor Research Hub API* → `access_as_user` → grant admin consent.
 
-## 3. Hub settings (`~/.config/donor-hub/hub.env` on the server)
+## 3. Hub settings (`/etc/donor-hub/hub.env` on the server)
 
 ```
 ENTRA_TENANT_ID=<tenant id>

@@ -36,4 +36,4 @@ build donor-hub-agent collectors/agent/Dockerfile collectors
 rsync --partial --info=progress2 "$OUT"/*.tar "$HOST:donor-hub/images/"
 echo "$COMMIT" | ssh "$HOST" 'cat > donor-hub/images/COMMIT'
 rm -rf "$OUT" "$SRC"
-echo "Sent $COMMIT. Next, on the server:  bash ~/donor-hub/install.sh"
+echo "Sent $COMMIT. Next, on the server:  sudo bash ~/donor-hub/install.sh"

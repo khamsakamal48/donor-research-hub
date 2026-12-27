@@ -28,7 +28,7 @@ this browser; use the site's own email and password.
 | Security check on a site they sign in to | The same, or a code sent to them | They press **Sign in** and complete it in the window |
 | Usage limit reached | Their Claude plan's limit is used up | Nothing. It is tried again every 30 minutes |
 | Salesforce | The n8n workflow that reads Salesforce failed; no researcher's login is involved | The reason is in its box. See `docs/salesforce-setup.md` |
-| The research service is not running | The agent container is down | On the server: `systemctl --user start donor-hub-agent` |
+| The research service is not running | The agent container is down | On the server: `sudo systemctl start donor-hub-agent` |
 | A source failed twice | Site down or changed, or the page could not be read | Press **Try again**. If it keeps failing, the page reader may need fixing, or the source can be switched off |
 
 **Switching a source off** (admin only, at the bottom of **My logins**) lets all research go on without it. The result

@@ -17,7 +17,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-FOLDER = Path(os.environ.get("MEMORY_LOG_DIR", Path.home() / ".local/share/donor-hub/memory"))
+FOLDER = Path(os.environ.get("MEMORY_LOG_DIR", "/var/lib/donor-hub/memory"))
 TOOL = os.environ.get("CONTAINER_TOOL", "podman")
 CONTAINERS = {"app": "donor-hub-app", "lookups": "donor-hub-lookups", "agent": "donor-hub-agent"}
 if os.environ.get("MEMORY_LOG_CONTAINERS"):                    # for trying it elsewhere: app=name,agent=name
@@ -96,11 +96,11 @@ def pids() -> dict[str, int]:
 
 
 def sample() -> None:
+    FOLDER.mkdir(parents=True, exist_ok=True)
     row = {"time": datetime.now().isoformat(timespec="seconds"), **server(),
-           "disk_free_gb": shutil.disk_usage(Path.home()).free // (1024 * MB)}
+           "disk_free_gb": shutil.disk_usage(FOLDER).free // (1024 * MB)}
     for key, pid in pids().items():
         row |= container(key, pid)
-    FOLDER.mkdir(parents=True, exist_ok=True)
     path = FOLDER / f"memory-{row['time'][:7]}.csv"
     new = not path.exists()
     with path.open("a", newline="") as f:
@@ -177,7 +177,7 @@ def gb(mb: float) -> str:
 
 def report(rows: list[dict], days: int) -> str:
     if not rows:
-        return "The memory log is empty. Is the timer running?  systemctl --user list-timers donor-hub-memory.timer\n"
+        return "The memory log is empty. Is the timer running?  systemctl list-timers donor-hub-memory.timer\n"
     since = rows[-1]["at"] - timedelta(days=days)
     first_hub = next((i for i, r in enumerate(rows) if any(r.get(f"{c}_mb") for c in ("app", "lookups", "agent"))), len(rows))
     # the days before the hub are always shown: they are what the rest is compared with

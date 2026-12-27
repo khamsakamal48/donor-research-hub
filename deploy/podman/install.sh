@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
-# On the server, as the user who runs the containers (never with sudo). ship.sh puts this file in ~/donor-hub.
+# On the server, with sudo: the hub runs beside n8n, whose Postgres it uses. ship.sh puts this file in ~/donor-hub.
 #
-#   bash ~/donor-hub/install.sh memory                   start the memory log. Do this first, a day before the rest if possible
-#   bash ~/donor-hub/install.sh                          load the images, put the service files and settings in place
-#   bash ~/donor-hub/install.sh postgres-network <name>  let the hub join the network Postgres is on
-#   bash ~/donor-hub/install.sh start                    check the settings and the database, then start (or restart) the hub
-#   bash ~/donor-hub/install.sh rollback <commit>        go back to an earlier version
+#   sudo bash ~/donor-hub/install.sh memory                   start the memory log. Do this first, a day before the rest if possible
+#   sudo bash ~/donor-hub/install.sh                          load the images, put the service files and settings in place
+#   sudo bash ~/donor-hub/install.sh postgres-network <name>  let the hub join the network Postgres is on
+#   sudo bash ~/donor-hub/install.sh start                    check the settings and the database, then start (or restart) the hub
+#   sudo bash ~/donor-hub/install.sh rollback <commit>        go back to an earlier version
 #
 # Settings that exist are never overwritten.
 set -euo pipefail
 cd "$(dirname "$0")"
-UNITS="$HOME/.config/containers/systemd"; TIMERS="$HOME/.config/systemd/user"; CONF="$HOME/.config/donor-hub"
+AT="${DONOR_HUB_ROOT:-}"          # only for trying this script out in a scratch folder
+UNITS="$AT/etc/containers/systemd"; TIMERS="$AT/etc/systemd/system"; CONF="$AT/etc/donor-hub"; LIB="$AT/usr/local/lib/donor-hub"
 IMAGES="donor-hub donor-hub-collector-web donor-hub-agent"
 SERVICES="donor-hub-app donor-hub-lookups donor-hub-agent"
 stop() { echo "Stopped: $*" >&2; exit 1; }
-[ "$(id -u)" != 0 ] || stop "run this as your own user, without sudo."
+[ "$(id -u)" = 0 ] || stop "run this with sudo."
 
 put_units() {
-  mkdir -p "$UNITS"
+  mkdir -p "$UNITS" "$LIB"; cp memory_log.py "$LIB/"
   cp units/*.container units/*.network units/*.volume "$UNITS/"
-  systemctl --user daemon-reload
+  systemctl daemon-reload
   for s in $SERVICES; do
-    systemctl --user cat "$s.service" >/dev/null 2>&1 || stop "Podman did not accept $s.container. See why:  /usr/libexec/podman/quadlet -user -dryrun"
+    systemctl cat "$s.service" >/dev/null 2>&1 || stop "Podman did not accept $s.container. See why:  /usr/libexec/podman/quadlet -dryrun"
   done
 }
 
@@ -66,7 +67,7 @@ load_images() {
 
 check_database() {
   local nets=(--network donor-hub) n
-  systemctl --user start donor-hub-network.service
+  systemctl start donor-hub-network.service
   n="$(sed -n 's/^Network=//p' "$UNITS/donor-hub-app.container.d/postgres.conf" 2>/dev/null || true)"
   [ -z "$n" ] || nets+=(--network "$n")
   podman run --rm --pull=never "${nets[@]}" --env-file "$CONF/hub.env" localhost/donor-hub:current python -c '
@@ -85,29 +86,29 @@ print(f"Database reached (Postgres {v}).")' || stop "fix the database first (doc
 case "${1:-install}" in
   memory)
     command -v python3 >/dev/null || stop "python3 is missing: sudo dnf install -y python3"
-    mkdir -p "$TIMERS"; cp units/donor-hub-memory.* "$TIMERS/"
-    systemctl --user daemon-reload; systemctl --user enable --now donor-hub-memory.timer
-    systemctl --user start donor-hub-memory.service || stop "the memory log did not run: journalctl --user -u donor-hub-memory -n 20"
-    echo "The memory log is running, one line a minute, in ~/.local/share/donor-hub/memory" ;;
+    mkdir -p "$TIMERS" "$LIB"; cp units/donor-hub-memory.* "$TIMERS/"; cp memory_log.py "$LIB/"
+    systemctl daemon-reload; systemctl enable --now donor-hub-memory.timer
+    systemctl start donor-hub-memory.service || stop "the memory log did not run: journalctl -u donor-hub-memory -n 20"
+    echo "The memory log is running, one line a minute, in /var/lib/donor-hub/memory" ;;
   install)
     load_images; put_settings; put_units
-    echo "Installed, not started. Next: fill in $CONF/hub.env and lookups.env, then  bash ~/donor-hub/install.sh start" ;;
+    echo "Installed, not started. Next: fill in $CONF/hub.env and lookups.env, then  sudo bash ~/donor-hub/install.sh start" ;;
   postgres-network)
-    [ -n "${2:-}" ] || stop "which network? See:  podman network ls"
-    podman network exists "$2" || stop "there is no network called $2. See:  podman network ls"
+    [ -n "${2:-}" ] || stop "which network? See:  sudo podman network ls"
+    podman network exists "$2" || stop "there is no network called $2. See:  sudo podman network ls"
     mkdir -p "$UNITS/donor-hub-app.container.d"
     printf '# Lets the hub, and only the hub, reach Postgres on the network it is already on.\n[Container]\nNetwork=%s\n' "$2" > "$UNITS/donor-hub-app.container.d/postgres.conf"
-    systemctl --user daemon-reload
+    systemctl daemon-reload
     echo "The hub will join $2 when it next starts. In hub.env, the database host is the Postgres container's name." ;;
   start)
     left="$(grep -l '^[^#]*CHANGE_ME' "$CONF"/{hub,agent,lookups}.env || true)"
     [ -z "$left" ] || stop "still to fill in: $(grep -h '^[^#]*CHANGE_ME' $left | cut -d= -f1 | tr '\n' ' ')"
     check_database
-    systemctl --user restart $SERVICES || stop "a service did not start: journalctl --user -u 'donor-hub-*' -n 50"
-    echo "Started. In about a minute:  bash ~/donor-hub/check.sh" ;;
+    systemctl restart $SERVICES || stop "a service did not start: journalctl -u 'donor-hub-*' -n 50"
+    echo "Started. In about a minute:  sudo bash ~/donor-hub/check.sh" ;;
   rollback)
     [ -n "${2:-}" ] || stop "which version? $(podman images --format '{{.Tag}}  {{.Created}}' localhost/donor-hub)"
-    use_version "$2"; systemctl --user restart $SERVICES
+    use_version "$2"; systemctl restart $SERVICES
     echo "Back on $2. The database keeps any changes the newer version made to its tables." ;;
   *) sed -n '2,11p' "$0"; exit 2 ;;
 esac

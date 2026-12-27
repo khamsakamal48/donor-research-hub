@@ -3,4 +3,4 @@ Description=Donor Research hub: write one line to the memory log
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 %h/donor-hub/memory_log.py sample
+ExecStart=/usr/bin/python3 /usr/local/lib/donor-hub/memory_log.py sample

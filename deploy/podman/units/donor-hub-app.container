@@ -7,10 +7,13 @@ StartLimitIntervalSec=0
 ContainerName=donor-hub-app
 Image=localhost/donor-hub:current
 Pull=never
+# "root" in this container is a powerless account on the server, should anything ever break out of it
+UIDMap=0:1000000000:65536
+GIDMap=0:1000000000:65536
 Network=donor-hub.network
 NetworkAlias=hub
 PublishPort=127.0.0.1:8090:8000
-EnvironmentFile=%h/.config/donor-hub/hub.env
+EnvironmentFile=/etc/donor-hub/hub.env
 Memory=512m
 NoNewPrivileges=true
 HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
@@ -23,4 +26,4 @@ Restart=always
 RestartSec=10
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

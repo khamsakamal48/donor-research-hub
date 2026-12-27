@@ -44,7 +44,7 @@ research pauses at Salesforce. For a trial you can paste what Salesforce shows, 
 
 ## On the server
 
-The server runs the same containers under Podman, without root. **`docs/server-podman.md`** has every step: installing, updating,
+The server runs the same containers under Podman, beside n8n, whose Postgres they use. **`docs/server-podman.md`** has every step: installing, updating,
 rolling back, backing up, and the memory log. **Do not load real alumni data until its `check.sh` is clean.**
 
 ## Refreshing a source
@@ -78,7 +78,7 @@ You can also ask Claude Code to "refresh the research pipeline": it runs the sam
 | What you see | What to do |
 |---|---|
 | Research says **Paused** | It names the cause. See the table in `docs/logins-guide.md` |
-| Everything stays at "Checking sources" | Server: `bash ~/donor-hub/check.sh`, then `podman logs --tail 100 donor-hub-agent`. Laptop: `bash scripts/local.sh logs` |
+| Everything stays at "Checking sources" | Server: `sudo bash ~/donor-hub/check.sh`, then `sudo podman logs --tail 100 donor-hub-agent`. Laptop: `bash scripts/local.sh logs` |
 | Sign-in tab says the window has closed | The 30 minutes ended. Press **Sign in** again |
 | A site says "Signed in" but is not, or the reverse | Its pages changed. Addresses and hosts are in `collectors/agent/sites.py`, detection in `pages.py` |
 | Research pauses at Salesforce | Open its box: the reason is there. `docs/salesforce-setup.md` |
